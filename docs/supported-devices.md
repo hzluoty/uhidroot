@@ -1,8 +1,8 @@
 # uhidroot · 支持范围与进展
 
-> 文档版本：随 1.4.2 稳定版更新（内置 39 个内核 build 配置档）
+> 文档版本：随 1.5.0 稳定版更新（内置 39 个内核 build 配置档）
 >
-> 定位：CVE-2026-99491 分支（uhid/wacom 链 + ToolSerial KASLR 泄露），非 op13 临时 root 定制分支
+> 定位：CVE-2026-143204（RebirthRoot UAR）+ CVE-2026-145930（Dirty Wrap）临时 root 链
 >
 > 平台范围：欧加真（OPPO / OnePlus / realme）骁龙 8 Elite（SM8750）、骁龙 8 Elite Gen 5（SM8850）与骁龙 8 Elite Gen 6（8ee6）
 >
@@ -140,7 +140,7 @@ App 自动选档以 **完整 `uname -r`** 为键（内核 build 身份，不是�
 }
 ```
 
-顶层只有 `schema` / `note` / `profiles`（已移除未使用的顶层 `uhid_rd_data_off`）；
+顶层只有 `schema` / `note` / `profiles`；
 `profiles` 为数组，每条包含 `release`（完整 `uname -r`）、`file`（`profiles/<kernel_key>.json`）、
 `kernel_key`（12 位 hex）、`source`（标定样本）。当前共 39 条，与磁盘 39 份配置档一致。
 
@@ -174,7 +174,7 @@ System.getProperty("os.version") → 在 index.json 的 profiles 数组按 relea
 ### 验证缺口
 
 - 6.6 家族中除一加 13 外的 12 个机型代号从未真机运行过：仅完成离线标定 + 内核一致性论证
-- 未验证的具体项：Shizuku 可用性、管理器是否为 KernelSU、`/dev/uhid` 权限、触屏设备节点探测、
+- 未验证的具体项：Shizuku 可用性、管理器是否为 KernelSU、kTLS 可达性、libbase 布局与 init 触发属性、
   `ksud late-load` 行为、软重启后音频/相机状态
 - **未解锁设备的 `oplus_secure_guard_new` 场景未实测**：该模块在解锁设备上走 `init do noting`，
   只有未解锁设备才会主动杀提权进程并上报；我们手上只有已解锁设备

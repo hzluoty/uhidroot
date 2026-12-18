@@ -9,7 +9,7 @@ import com.uhidroot.app.backend.CalibRunner
 import com.uhidroot.app.backend.CpuProbe
 import com.uhidroot.app.backend.KernelFamily
 import com.uhidroot.app.backend.TimeStamps
-import com.uhidroot.app.backend.Cve99491Backend
+import com.uhidroot.app.backend.UarBackend
 import com.uhidroot.app.backend.ProfileStore
 import com.uhidroot.app.backend.ReleaseGate
 import com.uhidroot.app.domain.model.KernelSnapshot
@@ -28,12 +28,12 @@ import java.io.IOException
 import java.nio.charset.StandardCharsets
 import java.util.Locale
 
-/** CVE-2026-99491 执行链的仓库实现：设备状态、参数/配置档、镜像解析、Shizuku 执行。 */
+/** CVE-2026-143204 + CVE-2026-145930 执行链的仓库实现：设备状态、参数/配置档、镜像解析、Shizuku 执行。 */
 class AndroidUhidrootRepository(context: Context) : UhidrootRepository {
 
     private val appContext = context.applicationContext
     private val store = ProfileStore(appContext)
-    private val backend = Cve99491Backend(appContext, store)
+    private val backend = UarBackend(appContext, store)
     private val calibRunner = CalibRunner(appContext)
     private val shizuku = ShizukuExploitRunner()
 

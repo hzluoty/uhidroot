@@ -49,4 +49,24 @@ object KernelFamily {
     val VALIDATED: Set<String> = setOf("6.6", "6.12", "6.18")
 
     fun isValidated(release: String): Boolean = of(release)?.let { it in VALIDATED } ?: false
+
+    /**
+     * CVE-2026-143204（UAR）与 CVE-2026-145930（Dirty Wrap）的修复边界：
+     * 4.20 引入，稳定分支分别修在 6.1.195 / 6.6.165 / 6.12.122 / 6.18.68。
+     * 本仓库支持的 6.6 / 6.12 / 6.18 必须低于对应修复版本，否则明确拒绝执行。
+     */
+    private val PATCHED_MINOR: Map<String, Int> = mapOf(
+        "6.6" to 165,
+        "6.12" to 122,
+        "6.18" to 68,
+    )
+
+    fun isVulnerable(release: String): Boolean {
+        val fam = of(release) ?: return false
+        if (fam !in VALIDATED) return false
+        val ver = release.substringBefore('-').split('.')
+        val minor = ver.getOrNull(2)?.toIntOrNull() ?: return false
+        val fixed = PATCHED_MINOR[fam] ?: return false
+        return minor < fixed
+    }
 }

@@ -140,24 +140,24 @@ class CalibPipelineTest {
     fun `builtin profile passes the full payload validator with eight symbols`() {
         val builtin = File("src/main/assets/profile.json").readText()
         val json = JSONObject(builtin)
-        assertEquals(8, json.keys().asSequence().count { it.startsWith("sym_") })
-        assertTrue(WacomCalib.validate(builtin, udpSpray = true).isEmpty())
+        assertEquals(6, json.keys().asSequence().count { it.startsWith("sym_") })
+        assertTrue(UarCalib.validate(builtin).isEmpty())
     }
 
     @Test
-    fun `validator catches the missing sym_ihe_default`() {
+    fun `validator catches the missing sym_sock_rfree`() {
         val json = JSONObject(File("src/main/assets/profile.json").readText())
-        json.remove("sym_ihe_default")
-        val problems = WacomCalib.validate(json.toString(), udpSpray = true)
-        assertTrue(problems.any { it.contains("sym_ihe_default") })
+        json.remove("sym_sock_rfree")
+        val problems = UarCalib.validate(json.toString())
+        assertTrue(problems.any { it.contains("sym_sock_rfree") })
     }
 
     @Test
-    fun `validator enforces the udp spray geometry`() {
+    fun `validator catches inconsistent io_ring work offsets`() {
         val json = JSONObject(File("src/main/assets/profile.json").readText())
-        json.put("spray_len", 1500)
-        val problems = WacomCalib.validate(json.toString(), udpSpray = true)
-        assertTrue(problems.any { it.contains("spray_len + 48") })
+        json.put("io_ring_ctx_work2_off", 0x5d0)
+        val problems = UarCalib.validate(json.toString())
+        assertTrue(problems.any { it.contains("io_ring_ctx_work2_off") })
     }
 
     @Test
@@ -167,7 +167,7 @@ class CalibPipelineTest {
             .sortedBy { it.name }
         assertTrue("模板过少: " + templates.map { it.name }, templates.size >= 2)
         for (tf in templates) {
-            val problems = WacomCalib.validate(tf.readText(), udpSpray = true)
+            val problems = UarCalib.validate(tf.readText())
             assertTrue(tf.name + " 未通过校验: " + problems, problems.isEmpty())
         }
     }
@@ -176,14 +176,14 @@ class CalibPipelineTest {
     fun `validator catches missing required keys`() {
         val base = JSONObject(File("src/main/assets/profile.json").readText())
         val required = listOf(
-            "verified", "label", "cred_site_low21", "cred_req",
-            "rq_off_curr", "rq_off_idle", "ts_off_cred", "ts_off_real_cred", "ts_off_comm",
-            "uhid_input_buf_data_off", "absinfo_size", "input_handler_event_off",
-            "spray_count", "spray_spread_ms", "uhid_rd_data_off",
+            "verified", "label", "ts_off_cred", "ts_off_real_cred",
+            "io_ring_ctx_sq_creds_off", "skb_destructor_off", "cred_bytes",
+            "sock_sk_wmem_alloc_off", "selinux_state_enforcing_off",
+            "dw_libbase_path", "root_method", "uar_passes", "kaslr_align",
         )
         for (key in required) {
             val json = JSONObject(base.toString()).apply { remove(key) }
-            val problems = WacomCalib.validate(json.toString(), udpSpray = true)
+            val problems = UarCalib.validate(json.toString())
             assertTrue("missing " + key + " not caught: " + problems, problems.any { it.contains(key) })
         }
     }
@@ -191,13 +191,13 @@ class CalibPipelineTest {
     @Test
     fun `validator rejects duplicate profile keys`() {
         val dup = "{\"format\":1,\"format\":2}"
-        val problems = WacomCalib.validate(dup, udpSpray = true)
+        val problems = UarCalib.validate(dup)
         assertTrue(problems.any { it.contains("duplicate profile key") && it.contains("format") })
     }
 
     @Test
     fun `build rejects duplicate template keys`() {
-        val built = WacomCalib.build(
+        val built = UarCalib.build(
             template = "{\"format\":1,\"format\":2}",
             release = "6.6.118-test",
             pageSize = 4096,
@@ -213,25 +213,25 @@ class CalibPipelineTest {
     @Test
     fun `validator rejects overflowing fits arithmetic`() {
         val json = JSONObject(File("src/main/assets/profile.json").readText())
-        json.put("cred_uid_off", Long.MAX_VALUE)
-        val problems = WacomCalib.validate(json.toString(), udpSpray = true)
-        assertTrue(problems.any { it.contains("cred_uid_off") && it.contains("does not fit") })
+        json.put("cred_cap_permitted_off", Long.MAX_VALUE)
+        val problems = UarCalib.validate(json.toString())
+        assertTrue(problems.any { it.contains("cred_cap_permitted_off") })
     }
 
     @Test
-    fun `validator bounds anchor and uhid offsets`() {
+    fun `validator bounds fake sk_buff and sock offsets`() {
         val base = JSONObject(File("src/main/assets/profile.json").readText())
-        val cOff = JSONObject(base.toString()).apply { put("c_off_fake", Long.MAX_VALUE) }
-        assertTrue(WacomCalib.validate(cOff.toString(), udpSpray = true).any { it.contains("c_off_fake") })
-        val uhid = JSONObject(base.toString()).apply { put("uhid_worker_off", Long.MAX_VALUE) }
-        assertTrue(WacomCalib.validate(uhid.toString(), udpSpray = true).any { it.contains("uhid_worker_off") })
+        val skb = JSONObject(base.toString()).apply { put("skb_destructor_off", Long.MAX_VALUE) }
+        assertTrue(UarCalib.validate(skb.toString()).any { it.contains("skb_destructor_off") })
+        val sock = JSONObject(base.toString()).apply { put("sock_sk_prot_off", Long.MAX_VALUE) }
+        assertTrue(UarCalib.validate(sock.toString()).any { it.contains("sock_sk_prot_off") })
     }
 
     @Test
     fun `build fails closed when btf is missing`() {
         val template = File("src/main/assets/profile.json").readText()
         val release = JSONObject(template).getString("release")
-        val built = WacomCalib.build(
+        val built = UarCalib.build(
             template = template,
             release = release,
             pageSize = 4096,

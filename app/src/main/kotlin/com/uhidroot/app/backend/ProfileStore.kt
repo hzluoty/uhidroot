@@ -1,7 +1,7 @@
 package com.uhidroot.app.backend
 
 import android.content.Context
-import com.uhidroot.app.calib.WacomCalib
+import com.uhidroot.app.calib.UarCalib
 import com.uhidroot.app.domain.model.ToolFields
 import com.uhidroot.app.domain.model.ImportResult
 import com.uhidroot.app.domain.model.ProfileEntry
@@ -262,20 +262,24 @@ class ProfileStore(context: Context) {
         ok
     }
 
-    /** 校验：完整复用 WacomCalib.validate（UDP 喷射几何），先挡掉非数字类型。 */
+    /** 校验：完整复用 UarCalib.validate，先挡掉非数字类型。 */
     private fun problemsOf(text: String): List<String> {
         if (text.isBlank()) return listOf("内容为空")
         val json = runCatching { JSONObject(text) }
             .getOrElse { return listOf("不是合法 JSON：" + (it.message ?: "")) }
-        val required = listOf(
-            "spray_len", "input_dev_size", "cred_bytes",
-            "uhid_input_buf_data_off", "c_off_fake", "c_off_scratch",
+        val requiredNumbers = listOf(
+            "format", "kaslr_align", "ts_off_cred", "ts_off_real_cred",
+            "io_ring_ctx_sq_creds_off", "skb_destructor_off", "cred_bytes",
+            "sock_sk_wmem_alloc_off", "selinux_state_enforcing_off", "uar_passes",
         )
-        val bad = required.filter { key ->
+        val requiredStrings = listOf("release", "dw_libbase_path", "root_method", "dw_trigger_prop")
+        val bad = requiredNumbers.filter { key ->
             !json.has(key) || json.isNull(key) || json.opt(key) !is Number
+        } + requiredStrings.filter { key ->
+            !json.has(key) || json.isNull(key) || json.optString(key, "").isBlank()
         }
         if (bad.isNotEmpty()) return listOf("缺字段或类型错误：" + bad.joinToString(","))
-        return runCatching { WacomCalib.validate(text, udpSpray = true) }
+        return runCatching { UarCalib.validate(text) }
             .getOrElse { listOf("校验异常：" + (it.message ?: it.javaClass.simpleName)) }
     }
 

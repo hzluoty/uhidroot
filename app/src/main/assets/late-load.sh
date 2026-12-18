@@ -1,7 +1,7 @@
 #!/system/bin/sh
-# KSU handover, modelled on ExtractKit-99491 payload/src/ksu_stage.sh (7.12 real-device log)
+# KSU handover: guard unload -> ksud late-load -> su readiness
 # and ghostlock-app/src/core/attack/ops.cpp.  Runs as uid 0 in the KERNEL domain.
-OUT=${OUT:-/data/local/tmp/cve99491/late-load.txt}
+OUT=${OUT:-/data/local/tmp/uhidroot/late-load.txt}
 MGR_PKG=${MGR_PKG:-me.weishu.kernelsu}
 
 # The log directory must exist before the first redirection: on a clean device
@@ -331,7 +331,7 @@ while [ "$_p" -gt 1 ]; do
 done
 _SELFDIR=$(cd "$(dirname "$0")" 2>/dev/null && pwd)
 # 杀 holder 之前必须确认 outq 已经 disarm：holder 持有 anchor/pad fd，outq[0] 若仍指向
-# 内核对象，关闭 fd 会让 uhid_char_release() 对它 kfree()（实测导致 panic）。
+# 内核对象，关闭 fd 会让内核提前释放它（实测导致 panic）。
 # tool 在 disarm 成功时打印 "[+] outq disarmed"；没有这行说明 disarm 没跑到或失败了，
 # 此时 holder 必须留着占住槽位，等重启回收。
 _disarmed=0

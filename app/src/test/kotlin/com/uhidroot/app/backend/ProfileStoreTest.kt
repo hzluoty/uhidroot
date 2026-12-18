@@ -52,7 +52,7 @@ class ProfileStoreTest {
 
     @Test
     fun `import rejects non-numeric geometry`() {
-        val bad = """{"spray_len":"abc","input_dev_size":1632,"cred_bytes":184,"uhid_input_buf_data_off":86,"c_off_fake":3000,"c_off_scratch":0}"""
+        val bad = """{"format":1,"release":"6.6.118-test","kaslr_align":"abc","ts_off_cred":2080}"""
         val result = store.import("bad", bad)
         assertTrue(result is ImportResult.Failed)
     }
@@ -61,10 +61,10 @@ class ProfileStoreTest {
     fun `import rejects profiles missing required keys`() {
         val base = store.builtinText()
         val required = listOf(
-            "verified", "label", "cred_site_low21", "cred_req",
-            "rq_off_curr", "rq_off_idle", "ts_off_cred", "ts_off_real_cred", "ts_off_comm",
-            "uhid_input_buf_data_off", "absinfo_size", "input_handler_event_off",
-            "spray_count", "spray_spread_ms", "uhid_rd_data_off",
+            "verified", "label", "ts_off_cred", "ts_off_real_cred",
+            "io_ring_ctx_sq_creds_off", "skb_destructor_off", "cred_bytes",
+            "sock_sk_wmem_alloc_off", "selinux_state_enforcing_off",
+            "dw_libbase_path", "root_method", "uar_passes", "kaslr_align",
         )
         for (key in required) {
             val json = JSONObject(base).apply { remove(key) }.toString()

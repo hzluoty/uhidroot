@@ -15,19 +15,18 @@ import java.io.InputStream
 import java.io.InputStreamReader
 
 /**
- * 本项目后端：把 assets 里的 tool / profile.json / late-load.sh 送到设备工作目录，
- * 以 shell 身份（Shizuku）执行「拿临时 root → 加载 root 管理器模块」整条流程，
- * 并把输出实时转成日志行。
+ * 本项目后端：把 assets 里的 tool / profile.json / late-load.sh / root_payload
+ * 送到设备工作目录，以 shell 身份（Shizuku）执行「UAR + Dirty Wrap 拿临时 root
+ * → 加载 root 管理器模块」整条流程，并把输出实时转成日志行。
  */
-class Cve99491Backend(
+class UarBackend(
     private val context: Context,
     private val store: ProfileStore,
 ) {
 
     enum class Status { READY, NOT_RUNNING, NO_PERMISSION }
 
-    /** 参数与配置档。 */
-    private val workDir = Cve99491Command.WORK_DIR
+    private val workDir = UarCommand.WORK_DIR
 
     fun status(): Status = when (ShizukuAccess.status()) {
         ShizukuStatus.READY -> Status.READY
@@ -85,14 +84,14 @@ class Cve99491Backend(
 
     /** 经 Shizuku 的 shell 把资源流式写进 WORK_DIR/.stage，完全不依赖外部存储。 */
     private fun stageViaShell(svc: IShizukuService, onLog: (String) -> Unit): String? {
-        val dir = Cve99491Command.WORK_DIR + "/.stage"
+        val dir = UarCommand.WORK_DIR + "/.stage"
         for (name in ASSETS) {
             val bytes = runCatching { context.assets.open(name).use { it.readBytes() } }.getOrNull()
             if (bytes == null) {
                 onLog("<s> error: 无法读取内置资源 " + name)
                 return null
             }
-            val mode = if (name == "tool" || name.endsWith(".sh")) "755" else "644"
+            val mode = if (name == "tool" || name == "root_payload" || name.endsWith(".sh")) "755" else "644"
             val cmd = "mkdir -p " + dir + " && cat > " + dir + "/" + name +
                 " && chmod " + mode + " " + dir + "/" + name
             val ok = runCatching {
@@ -161,11 +160,7 @@ class Cve99491Backend(
 
                 Status.READY -> Unit
             }
-            /* 刚开机就执行是本项目已知的抖动来源：启动期分配密集，
-             * 假链时序对不上，轻则 oracle 不命中（退到确定性回收、慢 6 倍），重则内核 panic。
-             * 注意：App 的 UID 读不了 /proc/uptime、/proc/loadavg（Android 12+ 限制，Permission denied），
-             * 所以这里用 SystemClock.elapsedRealtime()（内核启动以来的毫秒数，无需任何权限）。
-             * 软重启只重启用户态，这个计数不会归零——它防的正是"硬重启后立刻执行"。 */
+            /* 刚开机时系统分配密集，UAR 时序容易错位；与 RebirthRoot 的 120s 建议对齐。 */
             val uptimeSec = android.os.SystemClock.elapsedRealtime() / 1000L
             if (uptimeSec < 90L) {
                 onLog("<s> error: 系统启动仅 " + uptimeSec + " 秒，请等 2 分钟后再执行")
@@ -176,8 +171,6 @@ class Cve99491Backend(
                 onLog("<w> 提示：已启动 " + uptimeSec + " 秒，系统仍偏忙；失败请稍后重试")
             }
 
-            /* 档与本机内核不一致时，tool 会在启动后才报 release mismatch（白跑一次）。
-             * 这里用 System.getProperty("os.version")（= uname -r）提前比对，直接拒绝。 */
             val runningRelease = System.getProperty("os.version") ?: ""
             val profileRelease = runCatching {
                 org.json.JSONObject(store.activeText()).optString("release", "")
@@ -189,13 +182,17 @@ class Cve99491Backend(
                 return@withContext 3
             }
 
-            /* 内核家族未经真机验证时无条件拒绝执行：模板只能保证"出档"，不能保证利用链成立。 */
             if (!KernelFamily.isValidated(runningRelease)) {
                 val fam = KernelFamily.of(runningRelease) ?: "未知"
                 onLog("<s> error: 内核系列 " + fam + " 未经真机验证，已阻止执行")
-                onLog("<i> 该系列的利用链尚未在真机上跑通，执行可能导致内核 panic 与设备自动重启")
                 onLog("<i> 当前支持的系列：" + KernelFamily.VALIDATED.joinToString(" / "))
                 return@withContext 5
+            }
+
+            if (!KernelFamily.isVulnerable(runningRelease)) {
+                onLog("<s> error: 本机内核已修复 CVE-2026-143204 / CVE-2026-145930，无法利用")
+                onLog("<i> 修复版本：6.6.165 / 6.12.122 / 6.18.68 及以上")
+                return@withContext 6
             }
 
             val svc = runCatching { IShizukuService.Stub.asInterface(Shizuku.getBinder()) }
@@ -210,15 +207,14 @@ class Cve99491Backend(
                 return@withContext 1
             }
             onLog("<i> 配置档来源：" + store.activeSourceLabel())
-            onLog("<b> 开始：临时 root → 加载 root 管理器")
+            onLog("<b> 开始：UAR（CVE-2026-143204）+ Dirty Wrap（CVE-2026-145930）临时 root")
             val raw = store.settings()
-            /* 未指定时用最高频簇的大核（与界面参考实现一致）；绑小核会明显变慢。 */
             val autoCore = runCatching { CpuProbe.primeCore() }.getOrDefault(0)
             val settings = if (raw.cpu >= 0) raw else raw.copy(cpu = autoCore)
             onLog("<i> CPU 绑定：" + CpuProbe.label(settings.cpu) +
                 (if (raw.cpu >= 0) "（手动指定）" else "（自动·最高频簇）"))
             val onlineCpus = runCatching { CpuProbe.onlineCpus() }.getOrDefault(emptyList())
-            val command = runCatching { Cve99491Command.build(base, settings, onlineCpus = onlineCpus) }
+            val command = runCatching { UarCommand.build(base, settings, onlineCpus = onlineCpus) }
                 .getOrElse { error ->
                     onLog("<s> error: 命令参数非法：" + (error.message ?: "未知错误"))
                     return@withContext 1
@@ -241,7 +237,7 @@ class Cve99491Backend(
                         onLog,
                     )
                 },
-                "cve99491-out",
+                "uar-out",
             ).apply {
                 isDaemon = true
                 start()
@@ -253,7 +249,7 @@ class Cve99491Backend(
                         onLog,
                     )
                 },
-                "cve99491-err",
+                "uar-err",
             ).apply {
                 isDaemon = true
                 start()
@@ -266,12 +262,10 @@ class Cve99491Backend(
             } finally {
                 out.join(2_000)
                 err.join(2_000)
-                /* IRemoteProcess 没有 isAlive；取消时销毁，正常结束时 destroy 是幂等的。 */
                 runCatching { process.destroy() }
             }
             when (code) {
                 0 -> onLog("<b> 完成")
-                /* 4 = 提权与 su 均可用，但有可达性目标未达成（模块/软重启），不算失败 */
                 4 -> onLog("<w> 完成，但存在未达成项（见上方 [warn] 行）")
                 else -> onLog("<s> 结束，退出码=" + code)
             }
@@ -295,6 +289,6 @@ class Cve99491Backend(
 
     private companion object {
         /** profile.json 由选中的配置档内容动态写入，不在此列。 */
-        val ASSETS = listOf("tool", "late-load.sh")
+        val ASSETS = listOf("tool", "late-load.sh", "root_payload")
     }
 }

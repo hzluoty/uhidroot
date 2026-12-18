@@ -1,21 +1,11 @@
-# CVE-2026-99491 - Android TOOL / KernelSU build
+# CVE-2026-143204 (RebirthRoot UAR) + CVE-2026-145930 (Dirty Wrap) Android build
 # Usage: make [target] [NDK=/path] [API=24] [ARCH=arm64]
-#
-# Mode:
-#   real_cred    [verified]      forged-cred + inline KSU (verified target full success)
 
 NDK        ?= $(if $(ANDROID_NDK_HOME),$(ANDROID_NDK_HOME),/opt/android-ndk-r29)
 API        ?= 24
 ARCH       ?= arm64
 BUILD      ?= build
 SRC        ?= src
-ADB        ?= adb
-MODE       ?= real_cred
-
-ALLOWED_MODES := real_cred
-ifeq ($(filter $(MODE),$(ALLOWED_MODES)),)
-$(error MODE must be one of: $(ALLOWED_MODES))
-endif
 
 NDK_BIN := $(NDK)/toolchains/llvm/prebuilt/linux-x86_64/bin
 
@@ -28,59 +18,66 @@ $(error ARCH must be "arm64" or "arm")
 endif
 
 CC       := $(NDK_BIN)/$(TRIPLE)-clang
-CFLAGS   ?= -O2 -Wall -Wextra -Wno-unused-parameter -fPIE -fstack-protector-strong
-# 产物里不许出现构建机路径：__FILE__ 与调试信息都会带绝对路径
-# （发布检查禁止）。DEBUG=1 时保留调试信息，只做路径重写。
+OBJCOPY  := $(NDK_BIN)/llvm-objcopy
+CFLAGS   ?= -O2 -Wall -Wextra -Wno-unused-parameter -fPIE -fstack-protector-strong -pthread
 ifeq ($(DEBUG),1)
 CFLAGS   += -g
 endif
 CFLAGS   += -ffile-prefix-map=$(CURDIR)=. -fmacro-prefix-map=$(CURDIR)=.
-CPPFLAGS ?=
-LDFLAGS  ?= -pie
-LDLIBS   ?=
+CPPFLAGS ?= -Isrc -I$(BUILD)
+LDFLAGS  ?= -pie -pthread
+LDLIBS   ?= -pthread
 
-PROBE_SRC := $(SRC)/probe.c
 TOOL_SRC := $(SRC)/tool.c
-KSU_SRC := $(SRC)/ko_patch.c
-KSU_BOOT_SRC := $(SRC)/ksu_boot.c
+PROFILE_SRC := $(SRC)/profile.c
+DIRTYWRAP_SRC := $(SRC)/dirtywrap.c
+UAR_SRC := $(SRC)/uar_stage.c
+ROOT_SRC := $(SRC)/root_payload.c
 SRC_HDRS := $(wildcard $(SRC)/*.h)
-PROBE     := $(BUILD)/probe
-TOOL     := $(BUILD)/tool
-TOOL_OBJ := $(BUILD)/tool.o
-KSU_OBJ := $(BUILD)/ko_patch.o
-KSU_BOOT_OBJ := $(BUILD)/ksu_boot.o
+TOOL := $(BUILD)/tool
+ROOT_PAYLOAD := $(BUILD)/root_payload
+PAYLOAD_BIN := $(BUILD)/dw_payload.bin
+PAYLOAD_HDR := $(BUILD)/dw_payload.h
+TOOL_OBJS := $(BUILD)/tool.o $(BUILD)/profile.o $(BUILD)/dirtywrap.o $(BUILD)/uar.o
 
 .DELETE_ON_ERROR:
-.PHONY: all probe tool logs clean help
+.PHONY: all tool root_payload probe logs clean help
 
-all: tool
+all: tool root_payload
 
 $(BUILD):
 	@mkdir -p $@
 
-$(PROBE): $(PROBE_SRC) $(SRC_HDRS) | $(BUILD)
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $< $(LDLIBS)
+$(PAYLOAD_BIN): $(SRC)/dw_payload.S | $(BUILD)
+	$(CC) -c -o $(BUILD)/dw_payload.o $<
+	$(OBJCOPY) -O binary --only-section=.text $(BUILD)/dw_payload.o $@
 
-probe: $(PROBE)
+$(PAYLOAD_HDR): $(PAYLOAD_BIN)
+	od -An -v -tu1 $< | awk 'BEGIN{print "static const unsigned char dw_payload[] = {"} {for(i=1;i<=NF;i++) printf "%s,", $$i} END{print "};"}' > $@
 
-tool:
-	@if [ ! -f "$(TOOL_SRC)" ]; then \
-		echo "[-] $(TOOL_SRC) not found"; \
-		exit 1; \
-	fi
-	@$(MAKE) --no-print-directory $(TOOL)
-
-$(TOOL_OBJ): $(TOOL_SRC) $(SRC_HDRS) | $(BUILD)
+$(BUILD)/tool.o: $(TOOL_SRC) $(SRC_HDRS) | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ $<
 
-$(KSU_OBJ): $(KSU_SRC) $(SRC_HDRS) | $(BUILD)
+$(BUILD)/profile.o: $(PROFILE_SRC) $(SRC_HDRS) | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ $<
 
-$(KSU_BOOT_OBJ): $(KSU_BOOT_SRC) $(SRC_HDRS) | $(BUILD)
+$(BUILD)/dirtywrap.o: $(DIRTYWRAP_SRC) $(SRC_HDRS) $(PAYLOAD_HDR) | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ $<
 
-$(TOOL): $(TOOL_OBJ) $(KSU_OBJ) $(KSU_BOOT_OBJ)
+$(BUILD)/uar.o: $(UAR_SRC) $(SRC)/uar_race.c $(SRC_HDRS) | $(BUILD)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ $<
+
+$(TOOL): $(TOOL_OBJS)
 	$(CC) $(LDFLAGS) -o $@ $^ $(LDLIBS)
+
+tool: $(TOOL)
+
+$(ROOT_PAYLOAD): $(ROOT_SRC) $(SRC_HDRS) | $(BUILD)
+	$(CC) -O2 -static -s -Wall -o $@ $<
+
+root_payload: $(ROOT_PAYLOAD)
+
+probe: tool
 
 logs:
 	@mkdir -p logs
@@ -92,13 +89,4 @@ clean:
 
 help:
 	@echo "Usage: make [target] [NDK=...] [API=...] [ARCH=...]"
-	@echo "       NDK defaults to \$$ANDROID_NDK_HOME when set"
-	@echo "Targets:"
-	@echo "  all/tool   build the TOOL (default; $(ARCH), API $(API))"
-	@echo "  probe       build the standalone probe"
-	@echo "  logs      dump logcat and dmesg into logs/"
-	@echo "  clean     remove $(BUILD)/"
-	@echo "Variables:"
-	@echo "  NDK=$(NDK)  ADB=$(ADB)"
-	@echo "Mode (MODE=, default real_cred; only real_cred is supported):"
-	@echo "  real_cred    [verified]      forged-cred + inline KSU (verified target full success)"
+	@echo "Targets: all/tool  root_payload  logs  clean"

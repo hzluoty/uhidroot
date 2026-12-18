@@ -18,15 +18,15 @@ class CommandGuardTest {
      *  在 kernel 域创建的文件会落成 unlabeled（曾导致拨号闪退）。 */
     @Test
     fun `skip setcon is gone for good`() {
-        val cmd = Cve99491Command.build("/data/app/x", ToolSettings())
-        assertFalse(cmd.contains("CVE99491_SKIP_SETCON"))
+        val cmd = UarCommand.build("/data/app/x", ToolSettings())
+        assertFalse(cmd.contains("UHIDROOT_SKIP_SETCON"))
     }
 
     /** 模式固定为 real_cred；tracefs / no-tracefs 分支不得再被拼进命令。 */
     @Test
-    fun `mode is fixed to real_cred`() {
-        val cmd = Cve99491Command.build("/data/app/x", ToolSettings())
-        assertTrue(cmd.contains("--mode=real_cred"))
+    fun `mode is fixed to combined`() {
+        val cmd = UarCommand.build("/data/app/x", ToolSettings())
+        assertTrue(cmd.contains("--mode=combined"))
         assertFalse(cmd.contains("tracefs"))
         assertFalse(cmd.contains("no-tracefs"))
     }
@@ -34,38 +34,38 @@ class CommandGuardTest {
     /** 正式版已完整剔除 prerelease 的 Download 日志导出。 */
     @Test
     fun `download log export is gone`() {
-        val cmd = Cve99491Command.build("/data/app/x", ToolSettings())
+        val cmd = UarCommand.build("/data/app/x", ToolSettings())
         assertFalse(cmd.contains("/sdcard/Download"))
         assertFalse(cmd.contains("[log] 已导出"))
     }
 
     @Test
     fun `kmsg breadcrumbs suppress redirection errors and su warning is not duplicated`() {
-        val cmd = Cve99491Command.build("/data/app/x", ToolSettings(softReboot = true))
-        assertTrue(cmd.contains("{ echo \"CVE99491 run-start\" > /dev/kmsg; } 2>/dev/null"))
-        assertTrue(cmd.contains("{ echo \"CVE99491 tool-exit rc=\$rc\" > /dev/kmsg; } 2>/dev/null"))
-        assertFalse(cmd.contains("\"CVE99491 run-start\" > /dev/kmsg 2>/dev/null"))
-        assertFalse(cmd.contains("\"CVE99491 tool-exit rc=\$rc\" > /dev/kmsg 2>/dev/null"))
-        assertTrue(cmd.contains("\"CVE99491 alive \${n}s\" > /dev/kmsg 2>/dev/null"))
+        val cmd = UarCommand.build("/data/app/x", ToolSettings(softReboot = true))
+        assertTrue(cmd.contains("{ echo \"UHIDROOT run-start\" > /dev/kmsg; } 2>/dev/null"))
+        assertTrue(cmd.contains("{ echo \"UHIDROOT tool-exit rc=\$rc\" > /dev/kmsg; } 2>/dev/null"))
+        assertFalse(cmd.contains("\"UHIDROOT run-start\" > /dev/kmsg 2>/dev/null"))
+        assertFalse(cmd.contains("\"UHIDROOT tool-exit rc=\$rc\" > /dev/kmsg 2>/dev/null"))
+        assertTrue(cmd.contains("\"UHIDROOT alive \${n}s\" > /dev/kmsg 2>/dev/null"))
         assertEquals(1, Regex("su 未就绪").findAll(cmd).count())
     }
 
     @Test
     fun `breadcrumbs and watchdog are always present`() {
-        val cmd = Cve99491Command.build("/data/app/x", ToolSettings())
-        assertTrue(cmd.contains("CVE99491 run-start"))
+        val cmd = UarCommand.build("/data/app/x", ToolSettings())
+        assertTrue(cmd.contains("UHIDROOT run-start"))
         /* U9：pid 文件从共享的 /tmp 移到 tool 自己的 workdir，避免被别的进程
          * 覆盖后 kill 到别人的进程。断言跟着改，但仍然要求"看门狗 pid 文件
          * 必须在 workdir 下"——放回 /tmp 就等于把 U9 修的问题放回来。 */
         assertTrue(cmd.contains("/watchdog.pid"))
-        assertFalse(cmd.contains("/tmp/cve99491-watchdog.pid"))
-        assertTrue(cmd.contains("CVE99491 alive"))
-        assertTrue(cmd.contains("CVE99491 tool-exit rc="))
+        assertFalse(cmd.contains("/tmp/uhidroot-watchdog.pid"))
+        assertTrue(cmd.contains("UHIDROOT alive"))
+        assertTrue(cmd.contains("UHIDROOT tool-exit rc="))
     }
 
     @Test
     fun `selinux self check runs after the tool`() {
-        val cmd = Cve99491Command.build("/data/app/x", ToolSettings())
+        val cmd = UarCommand.build("/data/app/x", ToolSettings())
         assertTrue(cmd.contains("/proc/self/attr/current"))
         assertTrue(cmd.contains("SELinux 上下文异常"))
         /* 真实状态来自 tool.log / late-load.txt，而不是外层 shell 的 attr/current。 */
@@ -80,7 +80,7 @@ class CommandGuardTest {
 
     @Test
     fun `safe mode selinux self check does not require late load`() {
-        val cmd = Cve99491Command.build("/data/app/x", ToolSettings(safeMode = true))
+        val cmd = UarCommand.build("/data/app/x", ToolSettings(safeMode = true))
         assertTrue(cmd.contains("tool.log"))
         assertFalse(cmd.contains("未找到 late-load.txt"))
         assertFalse(cmd.contains("llattr="))

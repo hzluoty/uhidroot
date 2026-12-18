@@ -138,9 +138,9 @@ class Btf private constructor(private val raw: ByteArray) {
 
     fun sizeOf(structName: String): Int? = struct(structName)?.size
 
-    // ---- 9.419：给「按类型找成员」用的公开入口 -------------------------------
-    // 标定器要重算 uhid_device 的几何（waitq / outq / work_struct.func），
-    // 只能靠类型而不是靠名字：内核里那些成员名字在 6.6→6.12 之间改过。
+    // 给「按类型找成员」用的公开入口 --------------------------------------
+    // 标定器按 BTF 推导 task_struct / io_ring_ctx / sk_buff 等结构偏移，
+    // 成员名在 6.6→6.12 之间可能变化，类型下探比硬编码名字稳。
 
     fun type(id: Int): Type? = typeById(id)
 

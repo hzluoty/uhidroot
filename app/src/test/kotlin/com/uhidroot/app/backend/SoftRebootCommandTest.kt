@@ -14,7 +14,7 @@ class SoftRebootCommandTest {
 
     @Test
     fun `soft reboot uses fixed ksud path through su`() {
-        val cmd = Cve99491Command.build("/data/app/x", ToolSettings(softReboot = true))
+        val cmd = UarCommand.build("/data/app/x", ToolSettings(softReboot = true))
         assertTrue(cmd.contains("su -c \"\$c soft-reboot\""))
         assertTrue(cmd.contains("/data/adb/ksu/bin/ksud"))
         /* 不能再出现"shell 身份探测 ksud"的写法 */
@@ -23,7 +23,7 @@ class SoftRebootCommandTest {
 
     @Test
     fun `soft reboot keeps ctl restart fallback and ignores stale flag`() {
-        val cmd = Cve99491Command.build("/data/app/x", ToolSettings(softReboot = true))
+        val cmd = UarCommand.build("/data/app/x", ToolSettings(softReboot = true))
         assertTrue(cmd.contains("ctl.restart zygote"))
         /* soft-reboot.flag 没有任何生产者，清理项已删除。 */
         assertFalse(cmd.contains("already issued by late-load"))
@@ -32,14 +32,14 @@ class SoftRebootCommandTest {
 
     @Test
     fun `soft reboot block absent when disabled`() {
-        val cmd = Cve99491Command.build("/data/app/x", ToolSettings(softReboot = false))
+        val cmd = UarCommand.build("/data/app/x", ToolSettings(softReboot = false))
         assertFalse(cmd.contains("/data/adb/ksu/bin/ksud"))
         assertFalse(cmd.contains("ctl.restart zygote"))
     }
 
     @Test
     fun `cpu pinning is emitted`() {
-        val cmd = Cve99491Command.build("/data/app/x", ToolSettings(cpu = 7))
+        val cmd = UarCommand.build("/data/app/x", ToolSettings(cpu = 7))
         assertTrue(cmd.contains("--cpu 7"))
     }
 }

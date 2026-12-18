@@ -11,9 +11,9 @@ import java.io.File
  *
  * 每个家族的模板必须自包含；历史上 6.12/6.18 模板曾与 6.6 逐字相同，
  * 选中即等于拿着别的内核的偏移去写当前内核。这里用数据驱动的方式锁死：
- *  - 模板与同家族全部内置档比较除 release、label、cred_site_low21、sym_*、verified 外的所有键；
- *  - 模板自身通过完整 payload 校验（UDP 喷射口径）；
- *  - KCFI 映射表与模板集合、模板里的 kcfi 值三方一致。
+ *  - 模板与同家族全部内置档比较除 release、label、sym_*、verified 外的所有键；
+ *  - 模板自身通过完整 payload 校验；
+ *  - symbol 映射覆盖 UAR 链需要的 6 个符号且每份模板都有全部符号键。
  */
 class TemplateMatchesProfilesTest {
 
@@ -44,7 +44,7 @@ class TemplateMatchesProfilesTest {
 
     @Test
     fun `every template agrees with all its family profiles on every kernel key`() {
-        val excluded = setOf("release", "label", "cred_site_low21", "verified")
+        val excluded = setOf("release", "label", "verified")
         fun compared(key: String) = key !in excluded && !key.startsWith("sym_")
         val byFamily = profilesByFamily()
         val files = templates()
@@ -76,26 +76,25 @@ class TemplateMatchesProfilesTest {
     }
 
     @Test
-    fun `every template passes validation under the UDP spray`() {
+    fun `every template passes full validation`() {
         for (tf in templates()) {
-            val problems = WacomCalib.validate(tf.readText(), udpSpray = true)
+            val problems = UarCalib.validate(tf.readText())
             assertTrue(tf.name + " 模板未通过校验: " + problems, problems.isEmpty())
         }
     }
 
     @Test
-    fun `kcfi table matches template families and template values`() {
+    fun `symbol map covers the UAR chain and every profile has all symbols`() {
         assertEquals(
-            "KCFI_BY_FAMILY 必须恰好覆盖受支持模板家族",
-            KernelFamily.TEMPLATE_FAMILIES,
-            WacomCalib.KCFI_BY_FAMILY.keys,
+            setOf(
+                "sym_selinux_state", "sym_anon_pipe_buf_ops", "sym_sock_rfree",
+                "sym_sock_wfree", "sym_io_rsrc_put_work", "sym_fair_sched_class",
+            ),
+            UarCalib.SYM_KEYS.keys,
         )
         for (tf in templates()) {
-            val fam = tf.name.removeSuffix(".json")
-            val kcfi = WacomCalib.KCFI_BY_FAMILY[fam] ?: error("缺少 " + fam + " 的 KCFI 映射")
             val tpl = readJson(tf)
-            assertEquals(fam + "/kcfi_handle_events", kcfi.first.toString(), tpl["kcfi_handle_events"])
-            assertEquals(fam + "/kcfi_handler_event", kcfi.second.toString(), tpl["kcfi_handler_event"])
+            for (k in UarCalib.SYM_KEYS.keys) assertTrue(tf.name + " 缺少 " + k, tpl.containsKey(k))
         }
     }
 }

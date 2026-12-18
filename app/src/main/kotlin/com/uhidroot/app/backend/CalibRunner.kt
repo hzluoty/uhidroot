@@ -5,7 +5,7 @@ import android.net.Uri
 import com.uhidroot.app.calib.BootImage
 import com.uhidroot.app.calib.Btf
 import com.uhidroot.app.calib.KallsymsFinder
-import com.uhidroot.app.calib.WacomCalib
+import com.uhidroot.app.calib.UarCalib
 import kotlinx.coroutines.CancellationException
 import java.io.File
 import java.io.FileInputStream
@@ -56,7 +56,7 @@ class CalibRunner(private val context: Context) {
         }
     }
 
-    /** 字段级来源报告（sidecar）。profile.json 的 106 键 schema 一字不动，元数据只写在这里。 */
+    /** 字段级来源报告（sidecar）。profile.json 的 96 键 schema 一字不动，元数据只写在这里。 */
     private fun buildMeta(
         json: String,
         templateJson: String,
@@ -183,7 +183,7 @@ class CalibRunner(private val context: Context) {
             val configPageSize = BootImage.kernelPageSizeFromConfig(kern)
             val pageSize = configPageSize ?: info.pageSize
             onLog("<i> 页大小=" + pageSize + "（来源=" + (if (configPageSize != null) "内核 .config" else "boot 头") + "）")
-            val built = WacomCalib.build(
+            val built = UarCalib.build(
                 template = template,
                 release = release,
                 pageSize = pageSize,
@@ -191,7 +191,6 @@ class CalibRunner(private val context: Context) {
                 relativeBase = found.relativeBase,
                 symbols = found.symbols,
                 btf = btf,
-                udpSpray = true,
             )
             onLog("<i> 生成字段 " + built.derived + " 项，ok=" + built.ok)
             built.problems.take(8).forEach { onLog("<w> " + it) }

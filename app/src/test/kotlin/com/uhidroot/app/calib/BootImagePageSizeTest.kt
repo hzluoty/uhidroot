@@ -54,6 +54,9 @@ class BootImagePageSizeTest {
         val fallback = find("profile.json").readText()
         val builtin = find("profiles/gb1422e39c313.json").readText()
         assertEquals("兜底模板与内置档内容不一致", builtin, fallback)
-        assertTrue("兜底模板缺少 sym_init_cred", fallback.contains("sym_init_cred"))
+        for (sym in listOf(
+            "sym_selinux_state", "sym_anon_pipe_buf_ops", "sym_sock_rfree",
+            "sym_sock_wfree", "sym_io_rsrc_put_work", "sym_fair_sched_class",
+        )) assertTrue("兜底模板缺少 " + sym, fallback.contains(sym))
     }
 }

@@ -5,7 +5,7 @@ import java.nio.ByteOrder
 
 /**
  * 从 arm64 kernel Image 里还原 kallsyms。
- * 算法参考上游 CVE-2026-99491 仓库的 find-kallsyms 脚本（本仓不包含该脚本）。
+ * 从内核 Image 还原 kallsyms；UAR/DirtyWrap 的符号地址由它提供。
  *
  * 只支持 6.4+ 新布局：
  *   num_syms u32 | names | markers | token_table | token_index | offsets | relative_base u64

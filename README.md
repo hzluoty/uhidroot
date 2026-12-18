@@ -1,49 +1,54 @@
 # uhidroot
 
-基于 CVE-2026-99491 和 CVE-2026-98499，面向欧加真设备的免解锁 Bootloader 临时 root 实现，成功率95%以上，快速路径命中时耗时约3s。
+基于 **CVE-2026-143204（RebirthRoot / UAR）** 与 **CVE-2026-145930（Dirty Wrap）**，
+面向欧加真设备（OPPO / OnePlus / realme）的免解锁 Bootloader 临时 root 实现。
 
 ## 本项目包含什么
 
 | 模块 | 内容 |
 |---|---|
-| 标定引擎 | 从 boot.img 解出内核 → 还原 kallsyms（自研定位算法）→ 解析 BTF → 生成 106 键配置档；全程离线、无需 PC |
+| 标定引擎 | 从 boot.img 解出内核 → 还原 kallsyms → 解析 BTF → 生成 UAR + DirtyWrap 配置档；全程离线、无需 PC |
 | 执行后端 | 命令拼装、参数注入、late-load 交接、guard 卸载、退出码语义（0 / 4 / 其它） |
-| 利用链集成 | 集成 CVE-2026-99491 原生载荷（tool），负责偏移注入、进程编排与失败清理 |
-| 设备与配置管理 | 内置 35 个内核 build 配置档（6.6/6.12/6.18 三家族）、按 `uname -r` 选档、导入/导出/改名/删除、解析 OTA 与 boot.img |
+| 利用链集成 | 原生载荷 `tool`：UAR 内核阶段 + DirtyWrap 页缓存阶段 + root 交付（init 域 / ptrace 回退） |
+| 设备与配置管理 | 内置 39 个内核 build 配置档（6.6/6.12/6.18 三家族）、按 `uname -r` 选档、导入/导出/改名/删除、解析 OTA 与 boot.img |
 | 界面 | Jetpack Compose（基于 YuKongA/ghostlock-app 的界面与架构），Shizuku 通道与执行日志 |
 
 ## 漏洞
 
 | 编号 | 位置 | 用途 |
 |---|---|---|
-| **CVE-2026-99491** | `/dev/uhid` wacom 兄弟 `input_dev` 释放后使用 | 内核任意写 / 提权 |
-| **CVE-2026-98499** | ToolSerial 越界读 | 泄露内核基址（KASLR） |
+| **CVE-2026-143204** | Linux TCP UAR（`listen()+shutdown()+connect()` 等角色转换导致 OOO 队列浅拷贝 UAF） | 内核提权：KASLR/cred 泄露、伪造 skb 析构清 SELinux enforcing 与 cap 限制 |
+| **CVE-2026-145930** | `net/tls/tls_sw.c` copy 游标（Dirty Wrap） | 页缓存写：改只读目标 `/system/lib64/libbase.so` 的 `GetProperty`，在 init 域执行 uid 0 交接脚本 |
 
-触发方式：向 `/dev/uhid` 注册一个 wacom 风格的 HID 设备，其 sibling `input_dev`
-与 `uhid_device` 生命周期不一致；在释放后通过残留指针写入伪造的 `cred`，
-再用 `real_cred` 模式保持 `cred == real_cred`，避免内核后续校验不一致。
+触发方式与原生载荷参考：
 
-利用链与原生载荷来自 [woshigenm/CVE-2026-99491](https://github.com/woshigenm/CVE-2026-99491)
-（5.15 参考实现）；界面与架构基于 [YuKongA/ghostlock-app](https://github.com/YuKongA/ghostlock-app)（Apache-2.0）。
+- [xplicit-dev/RebirthRoot](https://github.com/xplicit-dev/RebirthRoot)（CVE-2026-143204，Android/arm64 移植与 UAR 链）
+- [V4bel/UAR](https://github.com/V4bel/UAR)（CVE-2026-143204 原始研究）
+- [AwesomeHyper/CVE-2026-145930](https://github.com/AwesomeHyper/CVE-2026-145930)（CVE-2026-145930 Android/arm64 渲染与 page-cache hook）
+- [agusnicco/DirtyWrap](https://github.com/agusnicco/DirtyWrap)（CVE-2026-145930 原始研究）
+
+界面与架构基于 [YuKongA/ghostlock-app](https://github.com/YuKongA/ghostlock-app)（Apache-2.0）。
 设备端标定、配置档生成、执行后端与 guard 处理为本项目自有实现。
 
 ## 链路
 
 ```
-1  准备      Shizuku 取得 shell 权限，把 tool / profile.json 推入 /data/local/tmp
-2  KASLR      ToolSerial 越界读泄露内核基址
-3  UAF        uhid + wacom 释放兄弟 input_dev，重占该槽位
-4  写原语    伪造 cred（init_cred 模板），cred == real_cred
-5  提权      执行 late-load.sh（uid 0）
+1  准备      Shizuku 取得 shell 权限，把 tool / profile.json / late-load.sh / root_payload 推入 /data/local/tmp/uhidroot
+2  UAR       触发 CVE-2026-143204 UAF，泄露 KASLR/cred 并重占 sk_buff 页
+3  清限制    伪造 skb 析构链，清 selinux_state.enforcing 并拿到有效 capabilities
+4  交付 root Dirty Wrap 改 libbase.so 页缓存 → init 域 uid 0 执行 root.sh；
+             失败则回退 RebirthRoot 的 ptrace 注入 root_payload（127.0.0.1:14444）
+5  提权      root.sh 执行 late-load.sh（uid 0）
 6  guard     卸载 oplus_secure_guard_new（已上锁设备必须，见下）
 7  KSU       ksud late-load 注入模块 → su 就绪 → 拉起管理器
 ```
 
+> 两条漏洞的稳定修复边界一致：6.6.165 / 6.12.122 / 6.18.68。
+> 本仓库在读档、执行前都会检查内核版本；已修复内核以退出码 6 明确拒绝。
+
 ## 设备与内核
 
-内置 **35 个内核 build** 的配置档，覆盖 6.6 / 6.12 / 6.18 三个内核家族：
-6.6 家族（SM8750 / 骁龙 8 Elite）23 个 build、13 个机型代号；6.12 家族（SM8850 / 骁龙 8 Elite Gen 5）10 个 build；
-6.18 家族（8ee6 / 骁龙 8 Elite Gen 6）2 个 build。
+内置 **39 个内核 build** 的配置档，覆盖 6.6 / 6.12 / 6.18 三个内核家族。
 运行期按 `uname -r` 精确选档；未命中则拒绝执行，并提示先解析一次 `boot.img`。
 
 | 机型 | 代号 | 内核 build |
@@ -56,7 +61,7 @@
 | OPPO Pad 4 Pro / 一加 Pad 2 Pro | `OPD2409` / `OPD2413` / `OPD2415` | 6 / 8 / 3 |
 | realme GT7 Pro / 竞速版 | `RMX5010` / `RMX5090` | 7 / 6 |
 
-6.12 / 6.18 家族的机型代号与完整构建列表（含每个系统版本）见 [docs/supported-devices.md](docs/supported-devices.md)。
+完整列表见 [docs/supported-devices.md](docs/supported-devices.md)。
 
 ## 防止 ksud 被杀
 
@@ -81,8 +86,17 @@
 构建前需要 `local.properties`（`sdk.dir=…`）或环境变量 `ANDROID_HOME` 指向 Android SDK。
 
 ```bash
-./gradlew testDebugUnitTest     # 126 个用例
+./gradlew testDebugUnitTest
 ./gradlew assembleDebug         # 调试包（固定使用调试证书）
+```
+
+原生载荷构建（需要 Android NDK r29）：
+
+```bash
+cd native/tool
+make tool NDK=/path/to/android-ndk
+make root_payload NDK=/path/to/android-ndk
+cp build/tool build/root_payload ../../app/src/main/assets/
 ```
 
 发布包必须提供签名密钥，缺省会直接失败（不会回落到调试证书）：
@@ -91,9 +105,6 @@
 KEYSTORE_PATH=release.jks KEYSTORE_PASS=*** KEY_ALIAS=*** KEY_PASSWORD=*** \
   ./gradlew assembleRelease
 ```
-
-`versionName` 1.4.1 / `versionCode` 91 固定在仓库，可用 `-PverCode=N` 覆盖；不依赖 git 提交数，
-浅克隆与完整克隆得到的版本号一致。
 
 ## 目录
 
@@ -105,10 +116,11 @@ app/src/main/kotlin/com/uhidroot/app/
 ├── domain/    模型与用例（含纯函数闸门 ReleaseGate）
 ├── shizuku/   Shizuku 执行通道
 └── ui/        Compose 界面与 ViewModel
+
+native/tool/   tool 与 root_payload 的完整源码（GPL-2.0）
 ```
 
-仓库内含两个预编译产物（`app/src/main/assets/tool`、`app/src/main/jniLibs/arm64-v8a/libzstd-jni-*.so`），
-便于直接构建；`assets/tool` 由 `native/tool/` 源码构建（动态 PIE，已去除构建机路径），
+仓库内含两个预编译产物（`app/src/main/assets/tool`、`app/src/main/assets/root_payload`），
 `native/tool/README.md` 有构建与复现说明。
 
 ## 风险
@@ -118,4 +130,4 @@ app/src/main/kotlin/com/uhidroot/app/
 
 ## 许可
 
-GPL-2.0，见 [LICENSE](LICENSE)。与上游 CVE-2026-99491 的 GPL-2.0-only 保持一致。
+GPL-2.0，见 [LICENSE](LICENSE)。与上游 UAR 研究及 Android 移植实现的 GPL-2.0-only 保持一致。

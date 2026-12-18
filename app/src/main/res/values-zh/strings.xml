@@ -93,11 +93,11 @@
     <string name="soft_reboot_summary">提权并加载模块后，自动执行一次用户态重启（Zygisk/LSPosed 需要）</string>
     <string name="action_export_current">导出当前配置（JSON）</string>
     <string name="action_reset_defaults">恢复默认参数</string>
-    <string name="field_spray">喷射数量（--spray）</string>
-    <string name="field_spread_count">喷射次数（--spread N）</string>
-    <string name="field_spread_window">喷射时间窗（--spread N ms）</string>
-    <string name="about_upstream_source">利用链来源（CVE-2026-99491）</string>
-    <string name="about_fork_notice">本构建是 CVE-2026-99491 分支：利用链与原生载荷来自 woshigenm/CVE-2026-99491（5.15 参考实现）；界面与架构基于 YuKongA/ghostlock-app（Apache-2.0），执行后端、标定与配置格式为本项目自有实现。</string>
+    <string name="field_spray">UAR 喷射/尝试规模（--spray）</string>
+    <string name="field_spread_count">UAR 扩散次数（--spread N）</string>
+    <string name="field_spread_window">UAR 时间窗（--spread N ms）</string>
+    <string name="about_upstream_source">利用链来源（CVE-2026-143204 + CVE-2026-145930）</string>
+    <string name="about_fork_notice">本构建使用 CVE-2026-143204（RebirthRoot UAR）清除 SELinux/cap 限制，并使用 CVE-2026-145930（Dirty Wrap 页缓存写）在 init 域执行 uid 0 载荷；界面与架构基于 YuKongA/ghostlock-app（Apache-2.0），执行后端、标定与配置格式为本项目自有实现。</string>
     <string name="action_save_parameters">保存参数</string>
     <string name="parameters_saved">参数已保存</string>
     <string name="parameters_invalid">请先修正标红的参数再保存</string>

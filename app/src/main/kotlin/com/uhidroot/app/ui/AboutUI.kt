@@ -149,8 +149,15 @@ internal fun AboutScreen(onBack: () -> Unit) {
             item(key = "source") {
                 AboutLink(
                     title = stringResource(R.string.about_upstream_source),
-                    summary = "github.com/woshigenm/CVE-2026-99491",
-                    onClick = { uriHandler.openUri("https://github.com/woshigenm/CVE-2026-99491") },
+                    summary = "github.com/xplicit-dev/RebirthRoot",
+                    onClick = { uriHandler.openUri("https://github.com/xplicit-dev/RebirthRoot") },
+                )
+            }
+            item(key = "dirtywrap") {
+                AboutLink(
+                    "CVE-2026-145930（Dirty Wrap）",
+                    "github.com/AwesomeHyper/CVE-2026-145930",
+                    onClick = { uriHandler.openUri("https://github.com/AwesomeHyper/CVE-2026-145930") },
                 )
             }
             item(key = "fork-notice") {

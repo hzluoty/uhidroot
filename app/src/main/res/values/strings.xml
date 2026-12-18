@@ -93,11 +93,11 @@
     <string name="soft_reboot_summary">Request one userspace reboot after loading the module (needed by Zygisk/LSPosed)</string>
     <string name="action_export_current">Export current profile (JSON)</string>
     <string name="action_reset_defaults">Reset default parameters</string>
-    <string name="field_spray">Spray count (--spray)</string>
-    <string name="field_spread_count">Spread iterations (--spread N)</string>
-    <string name="field_spread_window">Spread window (--spread N ms)</string>
-    <string name="about_upstream_source">Exploit chain source (CVE-2026-99491)</string>
-    <string name="about_fork_notice">This build follows the CVE-2026-99491 chain: the exploit chain and native payload come from woshigenm/CVE-2026-99491 (5.15 reference implementation); the UI and architecture are based on YuKongA/ghostlock-app (Apache-2.0), while the execution backend, calibration and profile format are project-specific.</string>
+    <string name="field_spray">UAR spray/pass scale (--spray)</string>
+    <string name="field_spread_count">UAR spread iterations (--spread N)</string>
+    <string name="field_spread_window">UAR spread window (--spread N ms)</string>
+    <string name="about_upstream_source">Exploit chain source (CVE-2026-143204 + CVE-2026-145930)</string>
+    <string name="about_fork_notice">This build uses CVE-2026-143204 (RebirthRoot UAR) to clear SELinux/capabilities and CVE-2026-145930 (Dirty Wrap page-cache write) to run uid 0 in the init domain; the UI and architecture are based on YuKongA/ghostlock-app (Apache-2.0), while the execution backend, calibration and profile format are project-specific.</string>
     <string name="action_save_parameters">Save parameters</string>
     <string name="parameters_saved">Parameters saved</string>
     <string name="parameters_invalid">Fix the highlighted parameters before saving</string>

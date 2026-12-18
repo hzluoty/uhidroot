@@ -1,23 +1,9 @@
 # 真机现场记录
 
-## 2026-11-29 · OnePlus 13（PJZ110，6.6.118-android15-8-g9bc34d5b0c79，已验证）
+旧版内核链的真机记录已随执行链迁移清理。新链（CVE-2026-143204 + CVE-2026-145930）的现场记录
+建议包含以下字段：
 
-### 几何常量 A/B（同一 build、同一 tool、干净重启 + 沉降 ≥130 s）
-
-| 组 | c_off_d / c_off_fake / ih_events | 结果 |
-|---|---|---|
-| A（我方值） | 768 / 3002 / 0 | **成功**：`oracle hit (depth 64)` → `cred == real_cred` → `uid=0`，rc=0 |
-| B（荣耀参考值） | 800 / 3000 / 40 | 两次均在 `swap 1: uid=0 gid=0` 后掉线重启 |
-
-B 组伪造的 cred 地址以 `0x0e` 结尾（未对齐），A 组是 `0x10`（16 字节对齐）。
-结论：**几何常量跨品牌不通用**，荣耀 profile 不能直接搬到 OPLUS；
-`c_off_fake` 必须 2 mod 8（模板里的 3002 正是这条规则的结果，规则保留）。
-
-### 大喷射参数在本机是正常的
-
-`spray 8192 / spread 600` 在 6.6 上实测**正常跑通**，没有任何异常。
-所以"喷射放大"本身不是风险项，不应全局设限。
-
-### 顺带更正
-
-本机 `slide=0x1cfea00000`（≈115 GiB）属正常值，不是故障信号。
+- `uname -r`、设备代号、系统 build、SELinux 状态；
+- `tool.log` 中的 `STAGE*` / `STEP*` / `PWN_SUCCESS` 标记；
+- DirtyWrap 阶段使用的 libbase 路径、hook site、cave 与触发属性；
+- `late-load.txt` 中的 guard 卸载与 `ksud late-load` 结果。

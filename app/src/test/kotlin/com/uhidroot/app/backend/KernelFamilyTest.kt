@@ -34,7 +34,7 @@ class KernelFamilyTest {
         assertTrue(KernelFamily.isValidated("6.6.30-android15-8-gc6f5283046c6-ab12364222-4k"))
         /* 6.12：issue 报告者在 realme GT 8 Pro / 6.12.23-g13404bb4d51d 上用
          * 本 App 的 prerelease 版真机跑通（自行标定）；用当时的标定器重跑该 build
-         * 与内置档逐键比对，除 kcfi 的两个旧错值（R46）外一致。 */
+         * 使用新的 UAR + DirtyWrap 配置档。 */
         assertTrue(KernelFamily.isValidated("6.12.69-android16-6-g5fd39602326e-ab16372235-4k"))
         assertTrue(KernelFamily.isValidated("6.12.23-android16-5-g13404bb4d51d-ab14275538-4k"))
         /* 6.18：Yunnijian 在 6.18.21-g7fcbff / -g5489049 上实测跑通，但跑的是
@@ -45,6 +45,17 @@ class KernelFamilyTest {
         assertFalse(KernelFamily.isValidated("6.1.157-android14-11-o-gbb683b321e0c"))
         assertFalse(KernelFamily.isValidated("5.15.148-android13-8-g000000000000"))
         assertFalse(KernelFamily.isValidated(""))
+    }
+
+    @Test
+    fun `vulnerability gate matches UAR and Dirty Wrap fixed versions`() {
+        assertTrue(KernelFamily.isVulnerable("6.6.118-android15-8-gb1422e39c313-abogki552867473-4k"))
+        assertFalse(KernelFamily.isVulnerable("6.6.165-android15-8-g000000000000-ab1-4k"))
+        assertTrue(KernelFamily.isVulnerable("6.12.69-android16-6-g5fd39602326e-ab16372235-4k"))
+        assertFalse(KernelFamily.isVulnerable("6.12.122-android16-6-g000000000000-ab1-4k"))
+        assertTrue(KernelFamily.isVulnerable("6.18.21-android17-5-g7fcbffcad3e1-ab16353812-4k"))
+        assertFalse(KernelFamily.isVulnerable("6.18.68-android17-5-g000000000000-ab1-4k"))
+        assertFalse(KernelFamily.isVulnerable("5.15.148-android13-8-g000000000000"))
     }
 
     @Test

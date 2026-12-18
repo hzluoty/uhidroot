@@ -7,11 +7,9 @@ import org.junit.Test
 import java.io.File
 
 /**
- * 内置档的「内核家族断言」必须成立：v6.4 起 checkreqprot 被移除、initialized 从 +2
- * 移到 +1，档里的 selinux_initialized_off 必须与 release 的家族一致。
- *
- * 内置档只覆盖受支持的 6.6 / 6.12 / 6.18 三个家族（共 39 档）。旧内核（< 6.4）规则
- * 保留用于导入档校验，这里用合成的 5.15 release 验证跨家族档会被拒绝。
+ * 内置档护栏：只覆盖受支持的 6.6 / 6.12 / 6.18 三个家族（共 39 档），
+ * 每份都必须通过 UAR + DirtyWrap 的完整配置档校验；已修复 CVE-2026-143204 /
+ * CVE-2026-145930 的内核（6.6.165+ / 6.12.122+ / 6.18.68+）与跨家族档必须被拒绝。
  */
 class BuiltinProfileFamilyTest {
 
@@ -36,33 +34,31 @@ class BuiltinProfileFamilyTest {
             if (fam !in KernelFamily.TEMPLATE_FAMILIES) {
                 bad.add(f.name + ": unsupported family " + fam + " (" + release + ")")
             }
-            val problems = WacomCalib.validate(f.readText(), udpSpray = true)
-                .filter { it.contains("selinux_initialized_off must be") }
+            val problems = UarCalib.validate(f.readText())
             if (problems.isNotEmpty()) bad.add(f.name + ": " + problems.joinToString("; "))
         }
-        assertEquals("家族规则被违反：\n" + bad.joinToString("\n"), 0, bad.size)
+        assertEquals("家族/配置档规则被违反：\n" + bad.joinToString("\n"), 0, bad.size)
     }
 
     @Test
-    fun `family assertion rejects a cross-family profile`() {
+    fun `validator rejects unsupported and patched kernels`() {
         val src = File(assetsDir(), "profiles/g9bc34d5b0c79.json")
         assertTrue("缺少 6.6 内置档", src.isFile)
-        /* 旧内核（< 6.4）要求 initialized_off=2；把 6.6 档改成 5.15 release 应被拒绝。 */
-        val json = src.readText().replace("\"release\": \"6.6", "\"release\": \"5.15")
-        val problems = WacomCalib.validate(json, udpSpray = true)
-        assertTrue("跨家族档未被拒绝: " + problems, problems.any { it.contains("selinux_initialized_off must be") })
+        val cross = src.readText().replace("\"release\": \"6.6", "\"release\": \"5.15")
+        val p1 = UarCalib.validate(cross)
+        assertTrue("跨家族档未被拒绝: " + p1, p1.any { it.contains("unsupported kernel family") })
+        val patched = src.readText().replace("6.6.118", "6.6.165")
+        val p2 = UarCalib.validate(patched)
+        assertTrue("已修复内核未被拒绝: " + p2, p2.any { it.contains("patched") })
     }
 
     @Test
-    fun `every builtin profile passes validation under the UDP spray`() {
-        /* 内置档是按 UDP 喷射标定的（payload 固定带 CVE99491_SPRAY_UDP=1，
-         * 要求 spray_len + 48 >= input_dev_size），所以判据必须用 udpSpray=true。
-         * 用默认的 false 会得到一批"假失败"。 */
+    fun `every builtin profile passes full validation`() {
         val bad = ArrayList<String>()
         for (f in profiles()) {
-            val problems = WacomCalib.validate(f.readText(), udpSpray = true)
+            val problems = UarCalib.validate(f.readText())
             if (problems.isNotEmpty()) bad.add(f.name + ": " + problems.joinToString("; "))
         }
-        assertEquals("以下内置档在 UDP 口径下仍未通过：\n" + bad.joinToString("\n"), 0, bad.size)
+        assertEquals("以下内置档未通过校验：\n" + bad.joinToString("\n"), 0, bad.size)
     }
 }

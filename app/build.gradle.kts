@@ -14,11 +14,11 @@ plugins {
 layout.buildDirectory.set(rootProject.layout.buildDirectory.dir("app"))
 
 val appName = "uhidroot"
-val appVersionName = "1.4.2"
+val appVersionName = "1.5.0"
 
 /* 版本号固定在仓库里：用 git 提交数会随克隆方式变化（完整克隆与浅克隆实测 10 / 1），
  * 浅克隆构建的发布包可能因版本号倒退而无法覆盖升级。发版仍可用 -PverCode 显式覆盖。 */
-val baseVersionCode = 92
+val baseVersionCode = 93
 val versionCodeOverride = (project.findProperty("verCode") as String?)?.toIntOrNull()
 val effectiveVersionCode = versionCodeOverride ?: baseVersionCode
 

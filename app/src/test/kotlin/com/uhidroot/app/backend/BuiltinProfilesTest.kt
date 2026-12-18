@@ -71,7 +71,7 @@ class BuiltinProfilesTest {
         val dir = assetsDir().parentFile
         val list = entries()
         val expected = topLevelKeys(File(dir, list.first().file))
-        assertEquals("配置档顶层键数应为 106", 106, expected.size)
+        assertEquals("配置档顶层键数应为 96", 96, expected.size)
 
         list.forEach { e ->
             val keys = topLevelKeys(File(dir, e.file))
