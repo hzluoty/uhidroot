@@ -1651,7 +1651,9 @@ int uar_stage_run(void)
 	static const int morph_pref[] = { 3, 1, 0, 2, 4, 5, 6, 7 };
 	static const int v_pref[] = { 6, 4, 5, 7, 3, 2, 1, 0 };
 	static const int q_pref[] = { 4, 6, 5, 7, 3, 2, 1, 0 };
-	static unsigned char old_payload[65000];
+	/* On 6.6/Oryon, 65000 bytes finish in ~100 us, before Q's V send
+	 * (~300-500 us), so peer_inflight_at_v can never be true. */
+	static unsigned char old_payload[524288]; /* 512 KiB */
 	struct distinct_config base_config;
 	struct sock_filter *filter;
 	unsigned int filter_len = 0;
