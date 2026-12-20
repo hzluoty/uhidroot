@@ -22,4 +22,21 @@ class UarRaceWindowTest {
             text.contains("lab_old_payload_len = sizeof(old_payload);"),
         )
     }
+
+    @Test
+    fun `old P payload uses resumable sends and reports progress`() {
+        val text = listOf(
+            File("native/tool/src/uar_race.c"),
+            File("../native/tool/src/uar_race.c"),
+        ).firstOrNull { it.isFile }?.readText() ?: error("找不到 uar_race.c")
+        assertTrue(
+            "old 大缓冲区必须处理非阻塞短写",
+            text.contains("error_number = send_all_nonblocking(argument->fd,"),
+        )
+        assertTrue(
+            "old 发送字节数必须按共享状态协议发布",
+            text.contains("atomic_store_explicit(&argument->send_bytes"),
+        )
+        assertTrue("RACETIME 必须输出发送错误", text.contains("old_bytes=%zu oe=%d"))
+    }
 }

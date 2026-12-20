@@ -110,7 +110,9 @@ object OtaPayloadExtractor {
 
                             PayloadBinUtils.OP_REPLACE_BZ -> {
                                 val compressed = reader.read(url, dataBase + op.dataOffset, op.dataLength.toInt())
-                                val decompressed = BZip2CompressorInputStream(ByteArrayInputStream(compressed)).use { it.readBytes() }
+                                val decompressed = inflateBounded(ByteArrayInputStream(compressed)) {
+                                    BZip2CompressorInputStream(it)
+                                }
                                 writeExtents(raf, decompressed, op.destExtents, blockSize)
                                 currentDownloadedBytes += op.dataLength
                                 reportProgress()
@@ -119,9 +121,10 @@ object OtaPayloadExtractor {
                             PayloadBinUtils.OP_REPLACE_ZSTD -> {
                                 val compressed = reader.read(url, dataBase + op.dataOffset, op.dataLength.toInt())
                                 val uncompressedSize = op.destExtents.sumOf { it.numBlocks } * blockSize
-                                val decompressed = org.apache.commons.compress.compressors.zstandard
-                                    .ZstdCompressorInputStream(ByteArrayInputStream(compressed))
-                                    .use { it.readBytes() }
+                                val decompressed = inflateBounded(ByteArrayInputStream(compressed)) {
+                                    org.apache.commons.compress.compressors.zstandard
+                                        .ZstdCompressorInputStream(it)
+                                }
                                 if (decompressed.size.toLong() < uncompressedSize) {
                                     throw IOException("ZSTD 解压长度不足：${decompressed.size} < $uncompressedSize")
                                 }
@@ -195,6 +198,30 @@ object OtaPayloadExtractor {
         val payloadStart = headerOffset + internalOffset
         onLog("located payload.bin in OTA zip at offset $payloadStart (${formatSize(entry.uncompressedSize)})")
         return payloadStart
+    }
+
+    /**
+     * 带上限的流式解压（L1）：恶意 OTA 服务器可用解压炸弹打爆内存。
+     * 上限取宽庙值（512 MiB）——真实 boot 分区远小于此，炸弹则会被拦住。
+     */
+    private inline fun inflateBounded(
+        input: ByteArrayInputStream,
+        maxBytes: Long = 512L shl 20,
+        factory: (ByteArrayInputStream) -> java.io.InputStream,
+    ): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(1 shl 16)
+        factory(input).use { stream ->
+            while (true) {
+                val n = stream.read(buffer)
+                if (n < 0) break
+                if (out.size() + n > maxBytes) {
+                    throw IOException("解压输出超过上限 $maxBytes 字节（疑似解压炸弹）")
+                }
+                out.write(buffer, 0, n)
+            }
+        }
+        return out.toByteArray()
     }
 
     internal fun writeExtents(

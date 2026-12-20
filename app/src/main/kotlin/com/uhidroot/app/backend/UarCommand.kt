@@ -60,7 +60,7 @@ object UarCommand {
             .append(w).append("/root_payload")
         sb.append("; rm -f ").append(w).append("/late-load.txt.manager-started")
         sb.append("; rm -f ").append(w).append("/reclaim-calib")
-        sb.append("; rm -f ").append(w).append("/ROOTED_FLAG ").append(w).append("/.dw_fired")
+        sb.append("; rm -f ").append(w).append("/ROOTED_FLAG ").append(w).append("/PAYLOAD_PID ").append(w).append("/.dw_fired")
         sb.append("; rm -rf /data/local/tmp/uhidroot-ksud.* /data/local/tmp/ksud.* 2>/dev/null || true")
         sb.append(" && cp ").append(b).append("/tool ").append(w).append("/tool")
         sb.append(" && cp ").append(b).append("/profile.json ").append(w).append("/profile.json")
@@ -102,7 +102,7 @@ object UarCommand {
         sb.append("; rc=\$?; echo \"[done] tool rc=\$rc\"; ")
         sb.append("wp=\$(cat ").append(w).append("/watchdog.pid 2>/dev/null); ")
         sb.append("case \"\$wp\" in ''|*[!0-9]*) ;; *) kill \"\$wp\" 2>/dev/null ;; esac; ")
-        sb.append("rm -f ").append(w).append("/watchdog.pid 2>/dev/null; ")
+        sb.append("rm -f ").append(w).append("/watchdog.pid ").append(w).append("/PAYLOAD_PID 2>/dev/null; ")
         sb.append("rm -rf /data/local/tmp/uhidroot-ksud.* /data/local/tmp/ksud.* 2>/dev/null || true; ")
         sb.append("{ echo \"UHIDROOT tool-exit rc=\$rc\" > /dev/kmsg; } 2>/dev/null; ")
         sb.append("ctx=\$(cat /proc/self/attr/current 2>/dev/null); ")
@@ -170,6 +170,11 @@ object UarCommand {
             sb.append("fi; ")
         }
         sb.append("echo \"[done] soft-reboot requested=").append(settings.softReboot).append("\"; ")
+        /* L4：收尾删除 stage 目录副本（tool/root_payload/late-load.sh/profile.json），
+         * exploit 二进制与偏移档不留在设备磁盘上。失败不遮主结果，仅提示。 */
+        sb.append("if rm -rf ").append(quote(stageDir)).append(" 2>/dev/null; then ")
+        sb.append("echo \"[done] stage 已清理\"; ")
+        sb.append("else echo \"[warn] stage 清理失败（").append(stageDir).append(" 仍存在）\"; warn=1; fi; ")
         sb.append("if [ \"\$warn\" -ne 0 ]; then echo \"[warn] 完成但仍有未达成项（退出码=4）\"; exit 4; fi; ")
         sb.append("exit 0")
         return sb.toString()

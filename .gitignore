@@ -16,3 +16,6 @@ target/
 *.keystore
 /.codex/
 /src/.codex/config.toml
+.modal-out/
+modal_smoke_rp.py
+modal_build.py

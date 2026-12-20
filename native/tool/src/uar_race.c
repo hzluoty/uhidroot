@@ -670,6 +670,62 @@ static int send_once(int descriptor, const void *data, size_t length)
 	return sent < 0 ? errno : EIO;
 }
 
+static int send_all_nonblocking(int descriptor, const void *data, size_t length,
+				size_t *sent_out)
+{
+	const unsigned char *cursor = data;
+	size_t remaining = length;
+	uint64_t deadline_ns = deadline_after_ms(BARRIER_TIMEOUT_MS);
+
+	if (sent_out)
+		*sent_out = 0;
+	while (remaining > 0) {
+		ssize_t sent;
+
+		if (stopping())
+			return ECANCELED;
+		sent = send(descriptor, cursor, remaining, MSG_DONTWAIT | MSG_NOSIGNAL);
+		if (sent > 0) {
+			cursor += sent;
+			remaining -= (size_t)sent;
+			if (sent_out)
+				*sent_out += (size_t)sent;
+			continue;
+		}
+		if (sent == 0)
+			return EIO;
+		if (errno == EINTR)
+			continue;
+		if (errno != EAGAIN && errno != EWOULDBLOCK)
+			return errno;
+		{
+			struct pollfd poll_descriptor = {
+				.fd = descriptor,
+				.events = POLLOUT,
+			};
+			uint64_t now = monotonic_ns();
+			int timeout;
+			int result;
+
+			if (now >= deadline_ns)
+				return ETIMEDOUT;
+			timeout = (int)((deadline_ns - now + UINT64_C(999999)) /
+					UINT64_C(1000000));
+			if (timeout < 1)
+				timeout = 1;
+			result = poll(&poll_descriptor, 1, timeout);
+			if (result < 0) {
+				if (errno == EINTR)
+					continue;
+				return errno;
+			}
+			if (result == 0)
+				return ETIMEDOUT;
+		}
+	}
+	return 0;
+}
+
 static void busy_wait_us(unsigned int microseconds)
 {
 	uint64_t end = monotonic_ns() +
@@ -892,6 +948,7 @@ struct distinct_old_arg {
 	int fd;
 	uint64_t send_start_ns;
 	uint64_t send_end_ns;
+	atomic_size_t send_bytes;
 	atomic_int mb_start;
 	atomic_ulong mb_count;
 	atomic_ulong mp_count;
@@ -1189,6 +1246,7 @@ static void distinct_old_init(struct distinct_old_arg *argument,
 	atomic_init(&argument->armed, 0);
 	atomic_init(&argument->done, 0);
 	atomic_init(&argument->error, 0);
+	atomic_init(&argument->send_bytes, 0);
 	atomic_init(&argument->mb_start, 0);
 	atomic_init(&argument->mb_count, 0);
 	atomic_init(&argument->mp_count, 0);
@@ -1205,6 +1263,7 @@ static void *distinct_old_thread(void *opaque)
 	struct distinct_old_arg *argument = opaque;
 	struct sockaddr_in6 address;
 	int error_number;
+	size_t send_bytes = 0;
 
 	(void)pthread_setname_np(pthread_self(), "distinct-old");
 	error_number = pin_current_thread(argument->cpu);
@@ -1245,13 +1304,16 @@ static void *distinct_old_thread(void *opaque)
 	}
 	atomic_store_explicit(&argument->armed, 1, memory_order_release);
 	argument->send_start_ns = monotonic_ns();
-	error_number = send_once(argument->fd,
-				 lab_old_payload != NULL ?
-					 (const void *)lab_old_payload :
-					 (const void *)"P",
-				 lab_old_payload != NULL ?
-					 lab_old_payload_len : 1U);
+	error_number = send_all_nonblocking(argument->fd,
+					    lab_old_payload != NULL ?
+						    (const void *)lab_old_payload :
+						    (const void *)"P",
+					    lab_old_payload != NULL ?
+						    lab_old_payload_len : 1U,
+					    &send_bytes);
 	argument->send_end_ns = monotonic_ns();
+	atomic_store_explicit(&argument->send_bytes, send_bytes,
+			      memory_order_release);
 	if (error_number != 0)
 		atomic_store_explicit(&argument->error, error_number,
 				      memory_order_release);
@@ -1841,13 +1903,15 @@ static int distinct_run_dual_race(const struct distinct_config *config,
 			connected ? 1 : 0, q_lane.l_before_v ? 1 : 0,
 			q_lane.final_error, v_lane.final_error);
 		fprintf(stderr,
-			"RACETIME a=%u old_start=%llu old_end=%llu old_ns=%llu morph=%llu v_send=%llu v_from_start=%llu\n",
+			"RACETIME a=%u old_start=%llu old_end=%llu old_ns=%llu old_bytes=%zu oe=%d morph=%llu v_send=%llu v_from_start=%llu\n",
 			attempt,
 			(unsigned long long)old.send_start_ns,
 			(unsigned long long)old.send_end_ns,
 			(unsigned long long)(old.send_end_ns >=
 				old.send_start_ns ?
 				old.send_end_ns - old.send_start_ns : 0),
+				atomic_load_explicit(&old.send_bytes, memory_order_acquire),
+			atomic_load_explicit(&old.error, memory_order_acquire),
 			(unsigned long long)morph_ns,
 			(unsigned long long)q_lane.v_send_ns,
 			(unsigned long long)(q_lane.v_send_ns >=

@@ -380,4 +380,22 @@ if [ -z "$(ls /system/bin/su 2>/dev/null)" ]; then
     log "    （手动跑本脚本时才需要自己打开一次管理器）"
 fi
 log "[+] su=$(ls -l /system/bin/su 2>/dev/null | head -1)"
+
+# ---- 回收 root_payload（固定行为）-------------------------------------------
+# root_payload 自身已是单次服务 + 入口 alarm(600) 自退；这里做的是立即回收：
+# 本次运行若走过 ptrace 注入路径，payload 进程还活在受害进程里监听 14444。
+# pid 来源是 PAYLOAD_PID（root_payload 启动时无条件写；只认本次运行的文件，
+# App 前置清理已删旧文件），并校验 exe 路径防 pid 复用误杀。无文件/进程已退则无事发生。
+_RPDIR=$(dirname "$OUT")
+_rpid=$(cat "$_RPDIR/PAYLOAD_PID" 2>/dev/null | tr -d ' \n')
+case "$_rpid" in ''|*[!0-9]*) _rpid="";; esac
+if [ -n "$_rpid" ]; then
+    if [ "$(readlink /proc/$_rpid/exe 2>/dev/null)" = "$_RPDIR/root_payload" ]; then
+        kill -9 "$_rpid" 2>/dev/null && log "[*] killed root_payload $_rpid"
+    else
+        log "[*] root_payload $_rpid 不在或 exe 不匹配（已自行退出），跳过"
+    fi
+fi
+rm -f "$_RPDIR/PAYLOAD_PID" 2>/dev/null
+
 sync

@@ -28,8 +28,9 @@ object ManagerScanner {
         }
 
     /**
-     * All non-system apps, compatible first. Relies on QUERY_ALL_PACKAGES;
-     * if that permission is ever dropped, filter to BUILTIN here.
+     * 非 system 应用，兼容者在前。L5：不再依赖 QUERY_ALL_PACKAGES ——
+     * getInstalledPackages(0) 只返回 manifest <queries> 可见的包（已知管理器都在列），
+     * 其余包静默不可见，「显示全部」开关只剩过滤 hasKsud 的作用。
      */
     @Suppress("DEPRECATION")
     fun scan(pm: PackageManager, selfPackage: String): List<ManagerCandidate> =

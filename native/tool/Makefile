@@ -27,6 +27,9 @@ CFLAGS   += -ffile-prefix-map=$(CURDIR)=. -fmacro-prefix-map=$(CURDIR)=.
 CPPFLAGS ?= -Isrc -I$(BUILD)
 LDFLAGS  ?= -pie -pthread
 LDLIBS   ?= -pthread
+HOSTCC   ?= cc
+HOST_CFLAGS ?= -O2 -Wall -Wextra -pthread -ffunction-sections -fdata-sections
+HOST_LDFLAGS ?= -pthread -Wl,--gc-sections
 
 TOOL_SRC := $(SRC)/tool.c
 PROFILE_SRC := $(SRC)/profile.c
@@ -41,7 +44,7 @@ PAYLOAD_HDR := $(BUILD)/dw_payload.h
 TOOL_OBJS := $(BUILD)/tool.o $(BUILD)/profile.o $(BUILD)/dirtywrap.o $(BUILD)/uar.o
 
 .DELETE_ON_ERROR:
-.PHONY: all tool root_payload probe logs clean help
+.PHONY: all tool root_payload test-host probe logs clean help
 
 all: tool root_payload
 
@@ -76,6 +79,12 @@ $(ROOT_PAYLOAD): $(ROOT_SRC) $(SRC_HDRS) | $(BUILD)
 	$(CC) -O2 -static -s -Wall -o $@ $<
 
 root_payload: $(ROOT_PAYLOAD)
+
+$(BUILD)/old_send_test: tests/old_send_test.c $(SRC)/uar_race.c $(SRC_HDRS) | $(BUILD)
+	$(HOSTCC) -Isrc $(HOST_CFLAGS) -o $@ tests/old_send_test.c $(HOST_LDFLAGS)
+
+test-host: $(BUILD)/old_send_test
+	$<
 
 probe: tool
 

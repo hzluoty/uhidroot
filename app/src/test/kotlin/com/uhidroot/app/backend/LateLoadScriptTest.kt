@@ -59,4 +59,13 @@ class LateLoadScriptTest {
         assertTrue("rmmod 失败必须写明后果", text.contains("guard 卸载失败"))
     }
 
+    /** M1：收尾必须按 PAYLOAD_PID 回收 root_payload，且 exe 校验防 pid 复用误杀。 */
+    @Test
+    fun `reclaims root_payload via pid marker with exe check`() {
+        val text = script().readText()
+        assertTrue("缺少 PAYLOAD_PID 读取", text.contains("PAYLOAD_PID"))
+        assertTrue("缺少 exe 路径校验（防 pid 复用）", text.contains("readlink /proc/\$_rpid/exe"))
+        assertTrue("回收后必须删除 pid 文件", text.contains("rm -f \"\$_RPDIR/PAYLOAD_PID\""))
+    }
+
 }

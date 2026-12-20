@@ -44,7 +44,23 @@ class CalibRunner(private val context: Context) {
         try {
             val input = runCatching { context.contentResolver.openInputStream(uri) }.getOrNull()
                 ?: return Outcome(false, null, "?", 0, listOf("无法读取所选文件"), emptyList())
-            input.use { source -> tmp.outputStream().use { out -> source.copyTo(out, 1 shl 20) } }
+            /* L3：合法 boot.img ≤ 数百 MB；超限直接拒绝，不把任意大文件拷进 cacheDir。 */
+            val maxBytes = 1L shl 30
+            input.use { source ->
+                tmp.outputStream().use { out ->
+                    var total = 0L
+                    val buf = ByteArray(1 shl 20)
+                    while (true) {
+                        val n = source.read(buf)
+                        if (n < 0) break
+                        total += n
+                        if (total > maxBytes) {
+                            return Outcome(false, null, "?", 0, listOf("文件超过 1 GB 上限，不是合法镜像"), emptyList())
+                        }
+                        out.write(buf, 0, n)
+                    }
+                }
+            }
             return run(tmp, templateJson, onLog, templateFor)
         } catch (cancelled: CancellationException) {
             throw cancelled

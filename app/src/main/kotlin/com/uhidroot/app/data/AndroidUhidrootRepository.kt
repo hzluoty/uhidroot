@@ -239,41 +239,22 @@ class AndroidUhidrootRepository(context: Context) : UhidrootRepository {
         }
         val stamp = TimeStamps.fileStamp()
         val name = "parsed-" + outcome.release.replace(Regex("[^A-Za-z0-9._-]"), "_") + "-" + stamp + ".json"
-        /* 自动启用的判据：解析出的内核 build 与本机运行内核一致，且本次推导用的就是同内核模板。
-         * 旧实现要求索引里另有一个"已验证"标记（已移除）——同一 build 但未标该标记的档不会自动启用，
-         * 而"别的 build 但标了该标记"的档反而会被自动启用（随后又被 ReleaseGate 拒绝）。
-         * builtinForRelease != null 这一项必须保留：没有同内核内置档时用的是家族模板或兜底模板，
-         * 偏移可能继承自别的 build，自动启用等于把错误常量直接用于真机。 */
-        val builtinForRelease = store.builtinMatch(outcome.release)
-        val runningRelease = System.getProperty("os.version") ?: ""
-        val autoActivate = runningRelease.isNotEmpty() &&
-            builtinForRelease != null &&
-            outcome.release == runningRelease
-        /* 未自动启用只有两种原因：该 build 没有内置档，或 build 与本机内核不一致。
-         * （命中内置档时 resolver 必然用该档做模板，所以"模板不同"这一分支不可达，不再保留。） */
-        val notActivatedReason = if (builtinForRelease == null) {
-            "该 build 没有内置档，需手动确认"
-        } else {
-            "目标内核与本机内核不一致，需手动确认"
-        }
+        /* M2：解析产物一律不再自动启用。release 字符串来自镜像内 kallsyms 文本（可伪造），
+         * UarCalib.validate 只做数值范围检查，都证明不了偏移正确；恶意 OTA 链接可以让
+         * 解析器产出一个 release 与本机一致、偏移在合法范围内的错误档。自动启用等于
+         * 让未验证常量在下一次执行时直接用于真机，改为永远等用户在「加载配置」确认。 */
+        val notActivatedReason = "解析产物需手动确认，未自动启用"
         when (val result = store.import(name, json, outcome.meta)) {
             is ImportResult.Ok -> {
-                /* 只有"模板内核 == 目标内核"（已验证）才自动启用；
-                 * 跨内核生成的档一律等用户确认，避免把未验证的偏移直接用于真机。 */
-                if (autoActivate) {
-                    store.select(result.name)
-                    onLog("<s> 已生成配置档并设为当前：" + result.name)
-                } else {
-                    onLog("<s> 已生成配置档：" + result.name + "（未自动启用：" + notActivatedReason + "）")
-                    onLog("<i> 请到「加载配置」确认后手动加载")
-                }
+                /* M2：一律不自动启用，等用户在「加载配置」确认后手动加载。 */
+                onLog("<s> 已生成配置档：" + result.name + "（" + notActivatedReason + "）")
+                onLog("<i> 请到「加载配置」确认后手动加载")
                 ParseImageResult(
                     ok = true,
                     name = result.name,
                     release = outcome.release,
-                    autoActivated = autoActivate,
-                    problems = outcome.problems + if (autoActivate) emptyList()
-                    else listOf("未自动启用：" + notActivatedReason),
+                    autoActivated = false,
+                    problems = outcome.problems + listOf(notActivatedReason),
                 )
             }
 
@@ -316,9 +297,14 @@ class AndroidUhidrootRepository(context: Context) : UhidrootRepository {
     override fun setShizukuStatusListener(listener: (() -> Unit)?) = shizuku.setStatusListener(listener)
 
     override suspend fun readDocument(uri: String): String = withContext(Dispatchers.IO) {
+        /* L3：配置档/JSON 文本远小于此上限；选错大文件时快速失败而不是 OOM。 */
+        val maxBytes = 4L shl 20
         appContext.contentResolver.openInputStream(android.net.Uri.parse(uri))
-            ?.bufferedReader()
-            ?.use { it.readText() }
+            ?.use { input ->
+                val bytes = input.readNBytes(maxBytes.toInt() + 1)
+                if (bytes.size > maxBytes) throw IOException("文件超过 ${maxBytes / 1048576} MB 上限，请选择配置档 JSON")
+                String(bytes, StandardCharsets.UTF_8)
+            }
             ?: throw IOException("cannot open " + uri)
     }
 

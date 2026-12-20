@@ -39,6 +39,14 @@ class CommandGuardTest {
         assertFalse(cmd.contains("[log] 已导出"))
     }
 
+    /** M1：payload pid 文件必须在前置与收尾两条清理链里，否则旧 pid 跨运行残留会被误杀。 */
+    @Test
+    fun `payload pid file is cleaned before and after the run`() {
+        val cmd = UarCommand.build("/data/app/x", ToolSettings())
+        assertTrue(cmd.contains("rm -f '/data/local/tmp/uhidroot'/ROOTED_FLAG '/data/local/tmp/uhidroot'/PAYLOAD_PID"))
+        assertTrue(cmd.contains("rm -f '/data/local/tmp/uhidroot'/watchdog.pid '/data/local/tmp/uhidroot'/PAYLOAD_PID 2>/dev/null; "))
+    }
+
     @Test
     fun `kmsg breadcrumbs suppress redirection errors and su warning is not duplicated`() {
         val cmd = UarCommand.build("/data/app/x", ToolSettings(softReboot = true))
